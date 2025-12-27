@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>JARVIS V30 - SECURE ACCESS</title>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #000; font-family: 'Courier New', monospace; }
+        
+        /* --- SECURITY SCREEN --- */
+        #login-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: #000; z-index: 9999;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #0f0;
+        }
+        #login-box {
+            border: 2px solid #0f0; padding: 40px; text-align: center;
+            box-shadow: 0 0 30px rgba(0, 255, 0, 0.3);
+            max-width: 400px;
+        }
+        input[type="text"] {
+            background: #001100; border: 1px solid #0f0; color: #0f0;
+            padding: 10px; font-family: 'Courier New', monospace; font-size: 1.2em;
+            text-align: center; width: 80%; margin-top: 20px;
+            outline: none;
+        }
+        .access-btn {
+            background: #0f0; color: #000; font-weight: bold; border: none;
+            padding: 10px 30px; margin-top: 20px; cursor: pointer; font-size: 1.2em;
+            font-family: 'Courier New', monospace;
+        }
+        .access-btn:hover { background: #fff; box-shadow: 0 0 20px #0f0; }
+        
+        #error-msg {
+            color: #f00; margin-top: 15px; min-height: 20px; font-weight: bold;
+            text-shadow: 0 0 5px #f00; display: none;
+        }
+
+        /* Loading Spinner */
+        .loader {
+            border: 4px solid #002200; border-top: 4px solid #0f0; border-radius: 50%;
+            width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 20px auto; display:none;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+        /* --- MAIN APP (Hidden initially) --- */
+        #app-container { display: none; opacity: 0; transition: opacity 2s; }
+
+        #ui-layer {
+            position: absolute; top: 20px; left: 20px; z-index: 10;
+            color: #0f0; background: rgba(0, 20, 0, 0.85);
+            padding: 20px; border: 2px solid #0f0; border-radius: 8px;
+            width: 280px; transition: opacity 0.5s;
+            box-shadow: 0 0 25px rgba(0, 255, 0, 0.2);
+        }
+
+        #error-log {
+            position: absolute; bottom: 10px; left: 10px; z-index: 200;
+            color: #f00; font-size: 12px; pointer-events: none;
+            max-width: 500px; text-shadow: 1px 1px 0 #000;
+        }
+
+        #controls {
+            position: absolute; top: 20px; right: 20px; z-index: 20;
+            display: flex; gap: 10px; transition: opacity 0.5s;
+        }
+        .icon-btn {
+            background: rgba(0, 20, 0, 0.8); border: 1px solid #0f0; color: #0f0;
+            width: 40px; height: 40px; border-radius: 50%; cursor: pointer;
+            font-size: 20px; display: flex; align-items: center; justify-content: center;
+        }
+        .icon-btn:hover { background: #0f0; color: #000; }
+
+        #title-overlay {
+            position: absolute; top: 10%; width: 100%; text-align: center;
+            font-family: 'Brush Script MT', cursive; font-size: 5rem;
+            color: #ffd700; text-shadow: 0 0 20px #ff4500;
+            pointer-events: none; opacity: 0; transition: opacity 0.5s; z-index: 5;
+        }
+
+        #cam-wrapper {
+            position: absolute; bottom: 20px; right: 20px; z-index: 100;
+            transition: opacity 0.5s;
+        }
+        #cam-preview {
+            width: 240px; height: 180px; transform: scaleX(-1); 
+            border: 2px solid #0f0; border-radius: 10px; opacity: 0.8;
+        }
+
+        .btn {
+            background: #004400; color: #0f0; border: 1px solid #0f0;
+            padding: 12px; cursor: pointer; width: 100%; margin-top: 15px;
+            font-weight: bold; pointer-events: auto; text-transform: uppercase;
+        }
+        .btn:hover { background: #0f0; color: #000; box-shadow: 0 0 15px #0f0; }
+
+        #status {
+            font-size: 1.2em; font-weight: bold; margin-top: 15px;
+            text-align: center; padding: 10px; color: #fff; 
+            border-top: 1px solid #0f0; text-shadow: 0 0 5px #0f0;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+</head>
+<body>
+
+    <div id="login-layer">
+        <div id="login-box">
+            <h2 style="margin:0; letter-spacing: 2px;">STARK INDUSTRIES</h2>
+            <div style="font-size: 0.8em; margin-bottom: 20px;">SECURE SERVER ACCESS</div>
+            <div>ENTER PASSCODE:</div>
+            <input type="text" id="passcode" placeholder="ACCESS CODE" onkeypress="handleEnter(event)">
+            <div id="error-msg">ACCESS DENIED</div>
+            <div class="loader" id="loader"></div>
+            <button class="access-btn" onclick="attemptLogin()">AUTHENTICATE</button>
+        </div>
+    </div>
+
+    <div id="app-container">
+        <div id="title-overlay">Merry Christmas</div>
+        <div id="error-log"></div>
+
+        <div id="controls">
+            <button class="icon-btn" onclick="toggleUI()" title="Toggle Instructions">ℹ️</button>
+            <button class="icon-btn" onclick="toggleCam()" title="Toggle Camera View">👁️</button>
+        </div>
+
+        <div id="ui-layer">
+            <h2 style="margin:0; text-align:center; text-shadow:0 0 10px #0f0;">SYSTEM V30</h2>
+            <div style="margin-top:10px; font-size:0.85em; color:#cfc; line-height: 1.6;">
+                1. <b>Upload</b> 10+ Photos<br>
+                2. <b>✊ Fist</b>: Tree Mode<br>
+                3. <b>🖐 Open</b>: Orbit Mode<br>
+                4. <b>👌 OK</b>: Zoom
+            </div>
+            <input type="file" id="fileInput" multiple accept="image/*" style="display:none">
+            <button class="btn" onclick="document.getElementById('fileInput').click()">[ UPLOAD PICTURE ]</button>
+            <div id="status">WAITING...</div>
+        </div>
+
+        <div id="cam-wrapper">
+            <video id="cam-preview"></video>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. SECURITY SYSTEM ---
+        function handleEnter(e) {
+            if(e.key === 'Enter') attemptLogin();
+        }
+
+        function attemptLogin() {
+            const input = document.getElementById('passcode');
+            const err = document.getElementById('error-msg');
+            const loader = document.getElementById('loader');
+            const btn = document.querySelector('.access-btn');
+            
+            // Password Check (Not case sensitive)
+            if(input.value.trim().toLowerCase() === "christmastree") {
+                // SUCCESS
+                err.style.display = 'none';
+                loader.style.display = 'block';
+                btn.style.display = 'none';
+                input.disabled = true;
+                
+                // Simulate "Loading" effect
+                setTimeout(() => {
+                    document.getElementById('login-layer').style.display = 'none';
+                    const app = document.getElementById('app-container');
+                    app.style.display = 'block';
+                    setTimeout(() => { app.style.opacity = 1; }, 50);
+                    
+                    // START THE APP LOGIC
+                    startApp();
+                }, 1000);
+
+            } else {
+                // FAIL
+                err.style.display = 'block';
+                input.value = '';
+                input.focus();
+            }
+        }
+
+        // --- 2. MAIN APP ---
+        window.onerror = function(message) { document.getElementById('error-log').innerText = "ERROR: " + message; };
+        
+        let showUI = true, showCam = true;
+        function toggleUI() { showUI=!showUI; updateVisibility(); }
+        function toggleCam() { showCam=!showCam; updateVisibility(); }
+        function updateVisibility() {
+            const ui=document.getElementById('ui-layer'), cam=document.getElementById('cam-wrapper'), ctrls=document.getElementById('controls');
+            if (currentGesture === 'ok_sign') {
+                ui.style.opacity='0'; cam.style.opacity='0'; ctrls.style.opacity='0'; ui.style.pointerEvents='none';
+            } else {
+                ui.style.opacity=showUI?'1':'0'; cam.style.opacity=showCam?'1':'0'; ctrls.style.opacity='1'; ui.style.pointerEvents=showUI?'auto':'none';
+            }
+        }
+
+        const CONFIG = {
+            cubeCount: 1500,        
+            sphereCount: 500,
+            trunkCount: 300,        
+            treeHeight: 800,
+            treeRadius: 400,
+            trunkHeight: 150,
+            trunkRadius: 60,
+            camDefaultZ: 1400,             
+            orbitRadius: 900,       
+            orbitSpeedSlow: 0.003, 
+            orbitSpeedFast: 0.015,
+        };
+
+        let scene, camera, renderer;
+        let debrisGroup, photoGroup, starMesh;
+        let photos = [];
+        let particles = [];
+        let currentGesture = 'none';
+        
+        let globalAngle = 0;
+        let debrisAngle = 0; 
+        
+        let zoomedIndex = -1;
+        let camTargetPos = new THREE.Vector3(0, 100, CONFIG.camDefaultZ);
+        let camLookAtPos = new THREE.Vector3(0, 0, 0);
+
+        // MediaPipe variables defined outer scope
+        let hands, cam;
+        const videoElement = document.getElementById('cam-preview');
+
+        // WRAPPED INIT FUNCTION
+        function startApp() {
+            initThreeJS();
+            initMediaPipe();
+        }
+
+        function initThreeJS() {
+            try {
+                scene = new THREE.Scene();
+                scene.fog = new THREE.FogExp2(0x020502, 0.0006); 
+
+                camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 1, 6000);
+                camera.position.copy(camTargetPos);
+                camera.userData.currentLookAt = new THREE.Vector3(0,0,0);
+
+                renderer = new THREE.WebGLRenderer({antialias: true});
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.shadowMap.enabled = true;
+                document.body.appendChild(renderer.domElement);
+
+                const amb = new THREE.AmbientLight(0xffffff, 0.8);
+                scene.add(amb);
+                const dir = new THREE.DirectionalLight(0xffffff, 1);
+                dir.position.set(200, 500, 300);
+                scene.add(dir);
+                const greenLight = new THREE.PointLight(0x00ff00, 1.5, 2000);
+                greenLight.position.set(0, 0, 500);
+                scene.add(greenLight);
+
+                createDebrisSystem(); 
+                createTopStar();
+
+                window.addEventListener('resize', () => {
+                    camera.aspect = window.innerWidth/window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+
+                animate();
+            } catch (e) {
+                console.error(e);
+                document.getElementById('error-log').innerText = e.message;
+            }
+        }
+
+        function createDebrisSystem() {
+            debrisGroup = new THREE.Group();
+            scene.add(debrisGroup);
+            particles = [];
+
+            const cubeGeo = new THREE.BoxGeometry(14, 14, 14); 
+            const sphereGeo = new THREE.SphereGeometry(10, 16, 16);
+            const greenMat = new THREE.MeshStandardMaterial({ color: 0x00ff00, roughness: 0.3 });
+            const yellowMat = new THREE.MeshStandardMaterial({ color: 0xffff00, roughness: 0.3 });
+            const brownMat = new THREE.MeshStandardMaterial({ color: 0x8b4513, roughness: 0.9 });
+
+            // 1. LEAVES
+            const totalLeaves = CONFIG.cubeCount + CONFIG.sphereCount;
+            for(let i=0; i<totalLeaves; i++) {
+                const isCube = i < CONFIG.cubeCount;
+                const mesh = new THREE.Mesh(isCube ? cubeGeo : sphereGeo, isCube ? greenMat : yellowMat);
+                
+                // Cone Math
+                const h = Math.random() * CONFIG.treeHeight;
+                const taper = 1 - (h / CONFIG.treeHeight);
+                const rMax = CONFIG.treeRadius * taper; 
+                
+                const theta = Math.random() * Math.PI * 2;
+                const r = Math.sqrt(Math.random()) * rMax; 
+                const y = h - (CONFIG.treeHeight/2) + (CONFIG.trunkHeight/2); 
+
+                const ox = (Math.random()-0.5) * 4000; 
+                const oy = (Math.random()-0.5) * 2500;
+                const oz = (Math.random()-0.5) * 4000;
+
+                particles.push({
+                    mesh: mesh,
+                    treeR: r, treeY: y, treeTheta: theta,
+                    orbitPos: new THREE.Vector3(ox, oy, oz)
+                });
+                debrisGroup.add(mesh);
+            }
+
+            // 2. TRUNK (Root)
+            for(let i=0; i<CONFIG.trunkCount; i++) {
+                const mesh = new THREE.Mesh(cubeGeo, brownMat);
+                
+                const h = Math.random() * CONFIG.trunkHeight;
+                const r = Math.sqrt(Math.random()) * CONFIG.trunkRadius;
+                const theta = Math.random() * Math.PI * 2;
+                
+                const y = - (CONFIG.treeHeight/2) + (CONFIG.trunkHeight/2) - (CONFIG.trunkHeight) + h; 
+
+                const ox = (Math.random()-0.5) * 4000; 
+                const oy = (Math.random()-0.5) * 2500;
+                const oz = (Math.random()-0.5) * 4000;
+
+                particles.push({
+                    mesh: mesh,
+                    treeR: r, treeY: y, treeTheta: theta,
+                    orbitPos: new THREE.Vector3(ox, oy, oz)
+                });
+                debrisGroup.add(mesh);
+            }
+        }
+
+        document.getElementById('fileInput').addEventListener('change', async (e) => {
+            const files = e.target.files;
+            if(!files.length) return;
+            document.getElementById('status').innerText = "PROCESSING...";
+            
+            const textures = [];
+            const promises = Array.from(files).map(file => {
+                return new Promise(resolve => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.src = ev.target.result;
+                        img.onload = () => {
+                            const aspect = img.width / img.height;
+                            const border = 5; 
+                            let w, h;
+                            if(aspect > 1) { w = 512; h = 512 / aspect; } 
+                            else { h = 512; w = 512 * aspect; }
+
+                            const cvs = document.createElement('canvas');
+                            cvs.width = w + (border*2); cvs.height = h + (border*2);
+                            const ctx = cvs.getContext('2d');
+                            ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cvs.width, cvs.height);
+                            ctx.drawImage(img, border, border, w, h);
+
+                            const tex = new THREE.Texture(cvs); tex.needsUpdate=true;
+                            textures.push({ texture: tex, ratio: cvs.width / cvs.height });
+                            resolve();
+                        };
+                    };
+                    reader.readAsDataURL(file);
+                });
+            });
+
+            await Promise.all(promises);
+            createPhotoMeshes(textures);
+        });
+
+        function createPhotoMeshes(photoData) {
+            if(photoGroup) scene.remove(photoGroup);
+            photoGroup = new THREE.Group();
+            scene.add(photoGroup);
+            photos = [];
+
+            photoData.forEach((data, i) => {
+                const geometry = new THREE.PlaneGeometry(1 * data.ratio, 1);
+                const mat = new THREE.MeshBasicMaterial({ map: data.texture, side: THREE.DoubleSide });
+                const mesh = new THREE.Mesh(geometry, mat);
+
+                const yNorm = i / photoData.length; 
+                const h = yNorm * CONFIG.treeHeight;
+                
+                const taper = 1 - (h / CONFIG.treeHeight);
+                const r = (CONFIG.treeRadius * taper) + 20; 
+                const y = h - (CONFIG.treeHeight/2) + (CONFIG.trunkHeight/2);
+
+                const angle = i * 2.4; 
+                const orbitBaseAngle = (i / photoData.length) * Math.PI * 2;
+                
+                photos.push({ 
+                    mesh: mesh,
+                    treeR: r, treeY: y, treeTheta: angle, 
+                    baseAngle: orbitBaseAngle,
+                    offsetY: (Math.random()-0.5) * 1500, 
+                    id: i,
+                    currentPos: new THREE.Vector3()
+                });
+                photoGroup.add(mesh);
+            });
+            document.getElementById('status').innerText = "SYSTEM READY";
+            document.getElementById('status').style.color = "#0f0";
+        }
+
+        function createTopStar() {
+            const cvs = document.createElement('canvas'); cvs.width=64; cvs.height=64;
+            const ctx=cvs.getContext('2d'); 
+            const g=ctx.createRadialGradient(32,32,0,32,32,32);
+            g.addColorStop(0,'rgba(255,215,0,1)'); g.addColorStop(1,'rgba(0,0,0,0)');
+            ctx.fillStyle=g; ctx.fillRect(0,0,64,64);
+            const tex=new THREE.Texture(cvs); tex.needsUpdate=true;
+            const mat=new THREE.SpriteMaterial({map:tex, blending:THREE.AdditiveBlending});
+            starMesh=new THREE.Sprite(mat);
+            starMesh.scale.set(300,300,1);
+            starMesh.position.set(0, (CONFIG.treeHeight/2) + (CONFIG.trunkHeight/2) + 50, 0);
+            scene.add(starMesh);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            updateVisibility();
+
+            const speed = (currentGesture === 'fist') ? CONFIG.orbitSpeedFast : CONFIG.orbitSpeedSlow;
+            globalAngle += speed;
+            const debrisSpeed = speed * 0.5; 
+            debrisAngle += debrisSpeed;
+
+            if(debrisGroup) {
+                particles.forEach(p => {
+                    if(currentGesture === 'fist') {
+                        const x = Math.cos(p.treeTheta + globalAngle) * p.treeR;
+                        const z = Math.sin(p.treeTheta + globalAngle) * p.treeR;
+                        const target = new THREE.Vector3(x, p.treeY, z);
+                        p.mesh.position.lerp(target, 0.1);
+                        p.mesh.rotation.x += 0.02; 
+                    } else {
+                        const rx = p.orbitPos.x * Math.cos(debrisSpeed) - p.orbitPos.z * Math.sin(debrisSpeed);
+                        const rz = p.orbitPos.x * Math.sin(debrisSpeed) + p.orbitPos.z * Math.cos(debrisSpeed);
+                        p.orbitPos.x = rx; p.orbitPos.z = rz;
+                        p.mesh.position.lerp(p.orbitPos, 0.05);
+                    }
+                });
+            }
+
+            if(photoGroup) {
+                let frontDist = -9999;
+                let frontIdx = -1;
+                photoGroup.rotation.y = 0; 
+
+                photos.forEach((p, idx) => {
+                    if(currentGesture === 'fist') {
+                        const x = Math.cos(p.treeTheta + globalAngle) * p.treeR;
+                        const z = Math.sin(p.treeTheta + globalAngle) * p.treeR;
+                        const target = new THREE.Vector3(x, p.treeY, z);
+                        p.mesh.position.lerp(target, 0.1);
+                        p.mesh.scale.lerp(new THREE.Vector3(50, 50, 50), 0.1); 
+                        p.mesh.lookAt(x*2, p.treeY, z*2); 
+                        
+                        p.mesh.visible = true;
+                        starMesh.visible = true;
+                        document.getElementById('title-overlay').style.opacity = 1;
+                        camTargetPos.set(0, 100, CONFIG.camDefaultZ);
+                        camLookAtPos.set(0, 0, 0);
+
+                    } else {
+                        starMesh.visible = false;
+                        document.getElementById('title-overlay').style.opacity = 0;
+
+                        const currentTheta = p.baseAngle + globalAngle;
+                        const x = Math.cos(currentTheta) * CONFIG.orbitRadius;
+                        const z = Math.sin(currentTheta) * CONFIG.orbitRadius;
+                        const y = p.offsetY; 
+                        
+                        p.mesh.position.lerp(new THREE.Vector3(x, y, z), 0.1);
+                        p.currentPos.set(x, y, z); 
+
+                        if (z > frontDist) {
+                            frontDist = z;
+                            frontIdx = idx;
+                        }
+
+                        if (currentGesture === 'ok_sign' && idx === zoomedIndex) {
+                            p.mesh.scale.lerp(new THREE.Vector3(400, 400, 400), 0.05);
+                            p.mesh.lookAt(camera.position); 
+                            p.mesh.renderOrder = 999;
+                            
+                            const angle = Math.atan2(z, x);
+                            const offsetAngle = -0.15; 
+                            const approachR = CONFIG.orbitRadius - 500; 
+                            const camX = Math.cos(angle + offsetAngle) * approachR;
+                            const camZ = Math.sin(angle + offsetAngle) * approachR;
+                            
+                            camTargetPos.set(camX, y, camZ);
+                            camLookAtPos.copy(p.mesh.position); 
+
+                        } else {
+                            p.mesh.scale.lerp(new THREE.Vector3(60, 60, 60), 0.1); 
+                            p.mesh.lookAt(camera.position);
+                            p.mesh.rotation.z = 0; 
+                            p.mesh.renderOrder = 1;
+                        }
+                        
+                        p.mesh.visible = true; 
+                    }
+                });
+
+                if (currentGesture === 'open') {
+                    zoomedIndex = frontIdx; 
+                    camTargetPos.set(0, 100, CONFIG.camDefaultZ);
+                    camLookAtPos.set(0, 0, 0);
+                } 
+            }
+
+            camera.position.lerp(camTargetPos, 0.05);
+            if (!camera.userData.currentLookAt) camera.userData.currentLookAt = new THREE.Vector3(0,0,0);
+            camera.userData.currentLookAt.lerp(camLookAtPos, 0.05);
+            camera.lookAt(camera.userData.currentLookAt);
+
+            renderer.render(scene, camera);
+        }
+
+        function initMediaPipe() {
+            hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+            hands.setOptions({maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7});
+
+            let gestureHold = 0;
+
+            hands.onResults((results) => {
+                if(!results || !results.multiHandLandmarks || !results.multiHandLandmarks.length) return;
+                const lm = results.multiHandLandmarks[0];
+
+                let fingersUp = 0;
+                if(lm[8].y < lm[5].y) fingersUp++; 
+                if(lm[12].y < lm[9].y) fingersUp++; 
+                if(lm[16].y < lm[13].y) fingersUp++; 
+                if(lm[20].y < lm[17].y) fingersUp++; 
+
+                const pinch = Math.hypot(lm[4].x - lm[8].x, lm[4].y - lm[8].y) < 0.05;
+
+                let detected = 'none';
+                if (fingersUp <= 1) detected = 'fist';
+                else if (pinch) detected = 'ok_sign';
+                else detected = 'open';
+
+                const status = document.getElementById('status');
+
+                if (detected === currentGesture) {
+                    gestureHold = 0;
+                } else {
+                    gestureHold++;
+                    if (gestureHold > 5) { 
+                        currentGesture = detected;
+                        gestureHold = 0;
+                        
+                        if(currentGesture === 'fist') {
+                            status.innerText = "MODE: TREE ✊";
+                            status.style.color = "#0f0";
+                        } else if (currentGesture === 'open') {
+                            status.innerText = "MODE: ORBIT 🖐";
+                            status.style.color = "#f0f";
+                        } else if (currentGesture === 'ok_sign') {
+                            status.innerText = "MODE: ZOOM 👌";
+                            status.style.color = "#0ff";
+                        }
+                    }
+                }
+            });
+
+            cam = new Camera(videoElement, {
+                onFrame: async () => { await hands.send({image: videoElement}); },
+                width: 320, height: 240
+            });
+            cam.start();
+        }
+    </script>
+</body>
+</html>
